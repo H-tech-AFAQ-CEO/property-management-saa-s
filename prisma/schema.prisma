@@ -1,0 +1,157 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String     @id @default(cuid())
+  email     String     @unique
+  password  String
+  name      String
+  role      UserRole   @default(TENANT)
+  phone     String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  // Relations
+  ownedProperties   Property[] @relation("Owner")
+  managedProperties Property[] @relation("Manager")
+  tenancies        Tenancy[]
+  maintenanceJobs  MaintenanceJob[] @relation("Vendor")
+  sentMessages     Message[] @relation("Sender")
+  receivedMessages Message[] @relation("Receiver")
+  payments         Payment[]
+}
+
+enum UserRole {
+  OWNER
+  TENANT
+  MANAGER
+  VENDOR
+}
+
+model Property {
+  id        String   @id @default(cuid())
+  address   String
+  city      String
+  state     String
+  zipCode   String
+  bedrooms  Int
+  bathrooms Int
+  rentAmount Float
+  description String?
+  ownerId   String
+  managerId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner     User     @relation("Owner", fields: [ownerId], references: [id])
+  manager   User?    @relation("Manager", fields: [managerId], references: [id])
+  tenancies Tenancy[]
+  maintenanceJobs MaintenanceJob[]
+}
+
+model Tenancy {
+  id        String   @id @default(cuid())
+  propertyId String
+  tenantId  String
+  leaseStart DateTime
+  leaseEnd  DateTime
+  monthlyRent Float
+  depositAmount Float
+  status    TenancyStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  property  Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tenant    User     @relation(fields: [tenantId], references: [id])
+  payments  Payment[]
+}
+
+enum TenancyStatus {
+  ACTIVE
+  PENDING
+  ENDED
+}
+
+model MaintenanceJob {
+  id        String   @id @default(cuid())
+  propertyId String
+  vendorId  String?
+  title     String
+  description String
+  status    JobStatus @default(PENDING)
+  priority  JobPriority @default(MEDIUM)
+  estimatedCost Float?
+  actualCost Float?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  completedAt DateTime?
+
+  property  Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  vendor    User?    @relation("Vendor", fields: [vendorId], references: [id])
+}
+
+enum JobStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum JobPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model Payment {
+  id        String   @id @default(cuid())
+  tenancyId String
+  userId    String
+  amount    Float
+  status    PaymentStatus @default(PENDING)
+  dueDate   DateTime
+  paidDate  DateTime?
+  method    PaymentMethod?
+  stripePaymentId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenancy   Tenancy @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id])
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  STRIPE
+  BANK_TRANSFER
+  CHECK
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  senderId  String
+  receiverId String
+  subject   String
+  content   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  sender    User @relation("Sender", fields: [senderId], references: [id])
+  receiver  User @relation("Receiver", fields: [receiverId], references: [id])
+}
